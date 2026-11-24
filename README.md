@@ -641,10 +641,6 @@ python -m unittest discover -s tests
 the accuracy per list and language and every failure, and skips when the
 file is absent.
 
-## License
-
-MIT. See [LICENSE](LICENSE).
-
 Result of the one run made after the parser was finished (nothing was changed
 afterwards): 688 of 708 correct.
 
@@ -661,3 +657,6 @@ with no country, which the reader refuses because the candidates disagree on
 the amount (a dirham is a main unit in two currencies and a sub-unit in two
 others); the blind set's author expected the plain number.
 
+## License
+
+MIT. See [LICENSE](LICENSE).
