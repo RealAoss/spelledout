@@ -1,5 +1,5 @@
 """spelledout - numbers and money amounts written out in words, with the
-grammar right.
+grammar right, and read back from words.
 
 >>> import spelledout
 >>> spelledout.words(1250)
@@ -8,14 +8,20 @@ grammar right.
 'one thousand two hundred fifty dollars and fifty cents'
 >>> spelledout.ordinal(21)
 'twenty-first'
+>>> spelledout.parse("one thousand two hundred and fifty")
+1250
+>>> spelledout.check("1250.50", "one thousand two hundred fifty dollars and fifty cents", "USD").ok
+True
 """
 
 from .api import currencies, languages, money, ordinal, words
 from .currency import Currency
-from .errors import SpelledOutError
+from .errors import AmbiguousAmountError, ParseError, SpelledOutError
+from .parsing import CheckResult, Money, check, parse, parse_money
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "words", "ordinal", "money", "languages", "currencies",
-    "Currency", "SpelledOutError", "__version__",
+    "parse", "parse_money", "check", "Money", "CheckResult",
+    "Currency", "SpelledOutError", "ParseError", "AmbiguousAmountError", "__version__",
 ]

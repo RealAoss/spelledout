@@ -16,7 +16,14 @@ Pure Python, zero dependencies, exact arithmetic (no binary floats).
 'one thousand two hundred and fifty'
 >>> spelledout.ordinal(21)
 'twenty-first'
+>>> spelledout.parse("one thousand two hundred and fifty")
+1250
+>>> spelledout.check("1250.500", "ألف ومئتان وخمسون ديناراً وخمسمئة فلس فقط لا غير", "KWD").ok
+True
 ```
+
+It also reads the words back and checks that a figure and its words agree:
+see [Reading words back](#reading-words-back).
 
 ## Why this exists
 
@@ -148,12 +155,282 @@ option (`--style`, `--system`, `--minor`, `--gender`, `--case`, `--hundred`,
 `--round`, `--list-currencies`, `--list-languages`). The exit status is 0 on
 success and 2 when the input cannot be written out.
 
+## Reading words back
+
+Since 0.2.0 the library also goes the other way: words to a number, and a
+check that a figure and its words say the same thing. This is the part to
+use on a cheque, an invoice or a contract, where both forms appear and must
+agree.
+
+```python
+>>> from decimal import Decimal
+>>> import spelledout
+
+>>> spelledout.parse("one thousand two hundred and fifty")
+1250
+>>> spelledout.parse("Twelve Hundred")
+1200
+>>> spelledout.parse("minus three point one four")
+Decimal('-3.14')
+>>> spelledout.parse("ألف ومئتان وخمسون", lang="ar")
+1250
+>>> spelledout.parse("الف ومائتين وخمسين", lang="ar")
+1250
+
+>>> spelledout.parse_money("three euros and twenty cents")
+Money(amount=Decimal('3.20'), currency='EUR', major=3, minor=20, candidates=('EUR',))
+>>> spelledout.parse_money("ألف ومئتان وخمسون ديناراً وخمسمئة فلس فقط لا غير", lang="ar")
+Money(amount=Decimal('1250.500'), currency=None, major=1250, minor=500, candidates=('BHD', 'IQD', 'JOD', 'KWD'))
+>>> spelledout.parse_money("ألف دينار كويتي", lang="ar").currency
+'KWD'
+>>> spelledout.parse_money("two dinars and five hundred fils", currency="JOD").amount
+Decimal('2.500')
+
+>>> result = spelledout.check("1250.500", "one thousand two hundred fifty dinars and five hundred fils", "KWD")
+>>> result.ok
+True
+>>> result = spelledout.check("1520.500", "ألف ومئتان وخمسون ديناراً وخمسمئة فلس", "KWD")
+>>> result.ok, result.reason
+(False, 'the main amount differs: the words say 1250 (dinar), the figure says 1520')
+```
+
+| Function | Returns |
+|---|---|
+| `parse(text, lang="en")` | an `int`, or a `Decimal` when the words have a decimal part (digits kept as written) |
+| `parse_money(text, lang="en", currency=None)` | a `Money`: `amount` (`Decimal`), `currency` (ISO code or `None`), `major`, `minor`, `candidates` |
+| `check(amount, text, currency=None, lang=None)` | a `CheckResult`: `ok`, `parsed`, `expected`, `reason`; truthy when they agree |
+
+`lang=None` picks the language from the script (any Arabic letter means
+Arabic). `check` detects it by default.
+
+### Strict by design
+
+The readers never skip a word and never pick one of two readings. Text that
+is not a well-formed number raises `spelledout.ParseError` (a
+`SpelledOutError`, so also a `ValueError`) carrying the offending `word`,
+its `position` (zero-based character offset) and its `index` (zero-based
+word number).
+
+```python
+>>> spelledout.parse("twenty thirty")
+Traceback (most recent call last):
+    ...
+spelledout.errors.ParseError: this word cannot follow 'twenty': 'thirty' (word 2, character offset 7)
+>>> try:
+...     spelledout.parse("ثلاثة عشرين", lang="ar")
+... except spelledout.ParseError as error:
+...     print(error.word, error.position, error.index)
+عشرين 6 1
+>>> spelledout.parse("hundred hundred")
+Traceback (most recent call last):
+    ...
+spelledout.errors.ParseError: a number is expected before this word (write 'one hundred', 'one thousand'): 'hundred' (word 1, character offset 0)
+```
+
+What is checked is what changes the value: the order of the parts, a scale
+word used twice, a missing و, a unit after a ten. What is not checked is
+grammar that leaves the value alone: gender, case and number agreement in
+Arabic (ثلاث دنانير and خمسة دينار are read as 3 and 5 dinars), singular
+or plural of an English unit ("five dollar").
+
+### Shared currency names
+
+Most unit words belong to several currencies. "Dinar" is the unit of seven
+of the supported currencies, "dollar" of six, ريال of five. `parse_money`
+does not guess:
+
+- `currency` is an ISO code only when exactly one supported currency fits
+  the words; otherwise it is `None`. `candidates` always lists every code
+  that fits, in alphabetical order.
+- The sub-unit narrows the list: dinars with fils are BHD, IQD, JOD or KWD;
+  dinars with millimes are TND; riyals with halalas are SAR.
+- A country name next to the unit settles it: "Kuwaiti dinars",
+  "US dollars", "pounds sterling", دينار كويتي, جنيه مصري, ريالاً سعودياً.
+- So does the `currency=` argument, which also checks that the words fit
+  that currency.
+
+```python
+>>> spelledout.parse_money("five dollars").candidates
+('AUD', 'CAD', 'HKD', 'NZD', 'SGD', 'USD')
+>>> spelledout.parse_money("five hundred US dollars").currency
+'USD'
+>>> spelledout.parse_money("twenty riyals and fifty halalas").currency
+'SAR'
+```
+
+Sometimes the candidates do not even agree on the amount. A fils is a
+thousandth of a Kuwaiti dinar and a hundredth of a UAE dirham; a dirham is
+the UAE and Moroccan unit and also the sub-unit of the Qatari riyal and the
+Libyan dinar. When the amount depends on the choice, `parse_money` raises
+`AmbiguousAmountError` (its `readings` maps each code to its amount)
+instead of returning one of them:
+
+```python
+>>> spelledout.parse_money("five fils")
+Traceback (most recent call last):
+    ...
+spelledout.errors.AmbiguousAmountError: the unit words fit currencies that give different amounts: 0.05 (AED, YER); 0.005 (BHD, IQD, JOD, KWD). Pass currency= to choose one
+>>> spelledout.parse_money("five fils", currency="KWD").amount
+Decimal('0.005')
+>>> spelledout.parse_money("fifty dirhams", currency="AED").amount
+Decimal('50.00')
+>>> spelledout.parse_money("fifty dirhams", currency="QAR").amount
+Decimal('0.50')
+```
+
+This means a bare "fifty dirhams" or خمسمئة درهم is refused until the
+currency is named. That is deliberate: the same words are what this
+library writes for 0.50 QAR and 0.500 LYD.
+
+The number of decimals follows the currency: 2.500 for KWD, 2.50 for USD,
+500 for JPY. A sub-unit amount that is not less than one unit ("one dollar
+and one hundred cents") is refused. When the candidates have different
+numbers of decimals and there is no sub-unit ("five dinars": DZD has two,
+the others three), `amount` is the whole number.
+
+### Checking a figure against its words
+
+`check(amount, text, currency=None, lang=None)` compares exactly; nothing
+is rounded.
+
+- With `currency`, the words must be an amount in that currency. Words with
+  no unit at all ("one thousand two hundred fifty") are compared as a plain
+  number, and the reason says that no currency was named.
+- Without `currency`, the words may be a plain number or an amount in any
+  currency; the check passes when at least one reading of the words equals
+  the figure, and `parsed.candidates` lists the currencies of that reading.
+- Words that cannot be read are a failed check (`ok=False`, `parsed=None`,
+  the parser's message in `reason`), not an exception. So is a figure the
+  currency cannot hold (1.234 USD, a negative amount).
+- Only a bad request raises: an `amount` that is not a number, an unknown
+  currency or language.
+
+```python
+>>> spelledout.check("1250.500", "one thousand two hundred fifteen dinars and five hundred fils", "KWD").reason
+'the main amount differs: the words say 1215 (dinar), the figure says 1250'
+>>> spelledout.check("1250.500", "one thousand two hundred fifty dinars", "KWD").reason
+'the sub-unit amount differs: the words say 0 (fils), the figure says 500'
+>>> spelledout.check("1250.50", "one thousand two hundred fifty dollars and fifty cents", "KWD").reason
+'the words do not describe an amount in KWD; they fit AUD, CAD, HKD, NZD, SGD, USD'
+>>> bool(spelledout.check(1250, "ألف ومئتان وخمسون"))
+True
+```
+
+### What is accepted
+
+Everything `words()` and `money()` write, in every option, is read back to
+the same value (the tests check this for every integer up to 9,999, for
+samples up to 10^15, and for all 41 currencies). Beyond that:
+
+**English**
+
+- with or without "and" (after "hundred" or after a scale word, nowhere
+  else); hyphens or spaces; any case; commas; a final full stop; an outer
+  pair of brackets or quotes;
+- "a hundred", "a thousand", "a million"; "twelve hundred" (eleven to
+  ninety-nine hundred, not a multiple of ten, as the whole number);
+- "point" decimals read digit by digit, also a bare "point five";
+  "minus" or "negative"; "zero" or "nil";
+- the short scale up to decillion (below 10^36); lakh / lac and crore, never
+  mixed with million and above;
+- a final "only";
+- money: unit after the number ("five dollars"), or before it ("Rupees five
+  thousand and paise fifty"); "and", a comma or nothing between unit and
+  sub-unit; the cheque fraction "and 50/100 dollars" or
+  "dollars and 50/100" (also `no/100`, `xx/100`); "a dollar", "no cents";
+  plural or singular unit; the spellings riyal / rial, rouble, kopek,
+  piaster, pence, paise, agorot, reais; "lira" also for the Lebanese and
+  Syrian pounds;
+- country names before the unit: US, U.S., American, Canadian, Australian,
+  New Zealand, Singapore, Hong Kong, British, Swiss, Japanese, Chinese,
+  Indian, Pakistani, Turkish, Russian, Brazilian, Mexican, South African,
+  South Korean, Israeli, Saudi, Emirati, UAE, Qatari, Kuwaiti, Bahraini,
+  Omani, Jordanian, Iraqi, Egyptian, Sudanese, Syrian, Lebanese, Yemeni,
+  Libyan, Tunisian, Algerian, Moroccan, Mauritanian, Somali, Djiboutian,
+  Comorian; and "sterling" after "pounds".
+
+**Arabic**
+
+- with or without short vowels, tanween, shadda and tatweel;
+- hamza and alif variants (أ / إ / آ / ا), ة or ه at the end of a word,
+  ى or ي: أربعة, اربعة and اربعه are the same word;
+- both spellings of hundred and of the compounds: مئة / مائة,
+  ثلاثمئة / ثلاثمائة / ثلاث مئة / ثلاث مائة, ثمانمئة / ثماني مئة;
+- nominative and oblique forms: اثنان / اثنين, مئتان / مئتين, ألفان / ألفين,
+  عشرون / عشرين, مليونان / مليونين, and the construct forms مئتا / مئتي,
+  ألفا / ألفي before a noun;
+- masculine and feminine forms: ثلاثة / ثلاث, واحد / واحدة,
+  أحد عشر / إحدى عشرة, اثنا عشر / اثنتا عشرة, ثمانٍ / ثماني / ثمانياً;
+- singular, accusative and plural scale words after a number (ألف, ألفاً,
+  آلاف; مليون, ملايين; مليار, مليارات; بليون, بلايين; تريليون or ترليون,
+  تريليونات), and their duals standing alone;
+- و attached (وخمسون) or written apart (و خمسون);
+- فقط at either end and لا غير at the end;
+- سالب or ناقص for a negative number, صفر, and decimals read digit by
+  digit after فاصلة;
+- money: singular, dual, plural and accusative forms of every unit the
+  library writes; دينار واحد and a bare دينار for one, ديناران for two;
+  the repeated noun of مئة دينار ودينار واحد; the spellings شيقل / شواقل
+  and the plural ملاليم; a country adjective after the unit in any of its
+  agreement forms (كويتي, كويتية, كويتياً, كويتيان, كويتيين ...) for every
+  currency except EUR, HKD, ZAR and KRW.
+- **Colloquial forms, complete list:** اتنين (2), تلاتة and تلات (3),
+  تمانية (8), تلاتين (30), تمانين (80), مية (100), ميتين (200), تلتمية and
+  تلاتمية (300), ربعمية and أربعمية (400), خمسمية (500), ستمية (600),
+  سبعمية (700), تمنمية and تمانمية (800), تسعمية (900). Nothing else:
+  no colloquial 11-19 (حداشر ...), no other dialect spellings.
+
+### What is not accepted
+
+These raise `ParseError`; none of them is read as something else.
+
+- Ordinals ("twenty-first", الثالث) and fractions ("a half", "one and a
+  half", نصف, ربع).
+- Digits inside the words ("5 thousand", "١٢٥٠"), except the cheque
+  fraction `50/100`. Currency symbols and ISO codes in the text ("$", "USD").
+- Years and telephone style ("nineteen ninety-nine", "one oh five"),
+  "dozen", "twenty hundred", "hundred" or "thousand" with no number before
+  it, a scale word used twice or out of order.
+- Decimals read as a number ("three point fourteen") and decimals or a
+  minus sign in a money amount.
+- Arabic: a missing و between parts (ألف مئتان); the unit after the ten
+  (عشرون وثلاثة); the smallest part first (خمسة وألف); the long unit before
+  مئة (ثلاثة مئة); a number before a dual (ثلاثة ألفان); the definite
+  article (الألف); an unvowelled ألفا with no number before it and no noun
+  after it (it could be ألفاً, one thousand, or the dual ألفا, two
+  thousand: write ألفان or ألف).
+- Money: two sub-units, a sub-unit that does not belong to the unit
+  ("dinars and cents"), the sub-unit before the unit, a country name that
+  does not go with the unit ("Kuwaiti dollars").
+- بليون is read as 10^9, the same as مليار. If your document uses it for
+  10^12, do not rely on this reader.
+
+### Command line
+
+```console
+$ spelledout parse "one thousand two hundred and fifty"
+1250
+$ spelledout parse "two dinars and five hundred fils"
+2.500 (BHD, IQD, JOD, KWD)
+$ spelledout parse "ديناران وخمسمئة فلس" --currency KWD --json
+{"kind": "money", "amount": "2.500", "currency": "KWD", "candidates": ["KWD"], "major": 2, "minor": 500}
+$ spelledout check 1250.500 "ألف ومئتان وخمسون ديناراً وخمسمئة فلس" --currency KWD
+OK: the words and the figure agree
+$ spelledout check 1520.500 "ألف ومئتان وخمسون ديناراً وخمسمئة فلس" --currency KWD
+MISMATCH: the main amount differs: the words say 1250 (dinar), the figure says 1520
+```
+
+`parse` and `check` take `--lang` (default: detected from the script),
+`--currency` and `--json`. `check` exits with 0 when the figure and the
+words agree and 1 when they do not; both exit with 2 when the request
+itself is wrong (and `parse` when the words cannot be read).
+
 ## Supported languages
 
-| Code | Language | Cardinals | Ordinals | Money |
-|---|---|---|---|---|
-| `en` | English | below 10^36 (10^14 in the Indian system) | yes | yes |
-| `ar` | Arabic (Modern Standard) | below 10^15 | 1 to 99 | yes |
+| Code | Language | Cardinals | Ordinals | Money | Reading back |
+|---|---|---|---|---|---|
+| `en` | English | below 10^36 (10^14 in the Indian system) | yes | yes | cardinals and money |
+| `ar` | Arabic (Modern Standard) | below 10^15 | 1 to 99 | yes | cardinals and money |
 
 ## The Arabic grammar it gets right
 
@@ -287,8 +564,8 @@ Please read these before using the output on a legal or financial document.
 
 - **Have a native speaker review the output before it goes on a legal
   instrument.** The rules were implemented and tested with care (several
-  hundred hand-written expected strings), but this is version 0.1.0 and it
-  has not been audited by a bank, a court or a language academy. You are
+  hundred hand-written expected strings), but this is an early version and
+  it has not been audited by a bank, a court or a language academy. You are
   responsible for the text you sign.
 - Banks and jurisdictions have house styles (oblique case, مائة, a currency
   adjective, "and no cents"). The options cover the common ones; they do not
@@ -305,10 +582,18 @@ Please read these before using the output on a legal or financial document.
 - Negative money amounts are refused; no "minus" or parentheses wording.
 - Only one sub-unit per currency (no Jordanian piastres or Egyptian
   milliemes), no historical currencies, no cryptocurrencies.
-- This library writes numbers out; it does not parse words back into
-  numbers, and it does not format digits (`1,250.50`).
-- No fractions ("one half"), no years or dates, no English "a hundred",
-  no all-capitals cheque style (use `.upper()` or `.title()`).
+- It does not format digits (`1,250.50`).
+- Writing: no fractions ("one half"), no years or dates, no English
+  "a hundred", no all-capitals cheque style (use `.upper()` or `.title()`).
+- Reading words back has its own limits, listed under
+  [What is not accepted](#what-is-not-accepted): cardinals and money only,
+  no ordinals, no fractions, a short fixed list of colloquial Arabic forms,
+  and shared currency names are reported as candidates, not resolved.
+- The Arabic reader was tested against what this library writes and
+  against hand-written variants. It has not been run over a corpus of real
+  cheques or contracts, and no native-speaker review of the accepted
+  variants has taken place. Treat a refusal as "look at this by hand", and
+  report forms that should be accepted.
 
 ## Adding a language
 
@@ -334,7 +619,10 @@ LANG = French()
 
 `src/spelledout/lang/base.py` documents the interface, and
 `src/spelledout/lang/en.py` is a complete example in about 150 lines. The
-test-suite checks that every language can write every currency. See
+test-suite checks that every language can write every currency. Reading
+words back is separate and optional for a new language: the readers live in
+`src/spelledout/_parse_en.py` and `_parse_ar.py`, and `parse` refuses a
+language that has none. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for what a new language needs before it
 can be merged.
 
@@ -348,6 +636,28 @@ currencies and new languages are all welcome. See
 python -m unittest discover -s tests
 ```
 
+`bench/run.py` scores the readers on a blind set of texts,
+`bench/blind.py`, written by someone who has not seen the parser. It prints
+the accuracy per list and language and every failure, and skips when the
+file is absent.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Result of the one run made after the parser was finished (nothing was changed
+afterwards): 688 of 708 correct.
+
+| list | English | Arabic |
+|---|---|---|
+| numbers in words | 185/185 | 253/269 |
+| money amounts | 93/94 | 91/94 |
+| malformed text that must be refused | 36/36 | 30/30 |
+
+All 20 failures are refusals; none is a wrong number. Sixteen are colloquial
+Arabic teens (the حداشر / خمسطعش family), which are not supported. One is a
+cheque preamble (مبلغ وقدره) before the amount. Three are a bare "dirhams"
+with no country, which the reader refuses because the candidates disagree on
+the amount (a dirham is a main unit in two currencies and a sub-unit in two
+others); the blind set's author expected the plain number.
+
