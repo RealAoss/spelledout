@@ -620,6 +620,90 @@ class Check(unittest.TestCase):
         self.assertTrue(check(20, "twenty").ok)
         self.assertFalse(check(20, "عشرون", lang="en").ok)
 
+    def test_the_given_currency_is_preferred_to_a_plain_number(self):
+        # خمسين is fifty, and also two khoums (the dual oblique); 0.2.0 read it as 50
+        text = money("0.40", "MRU", "ar", case="genitive")
+        result = check("0.40", text, "MRU")
+        self.assertTrue(result.ok, result.reason)
+        self.assertEqual((result.parsed.major, result.parsed.minor), (0, 2))
+        self.assertTrue(check(50, "خمسين").ok)                    # no currency: still a number
+        self.assertTrue(check(50, text, "MRU").ok)                # with the currency: either reading
+        self.assertFalse(check(51, text, "MRU").ok)
+        self.assertFalse(check("0.60", text, "MRU").ok)
+        self.assertTrue(check(5, "خمسة", "KWD").ok)               # no unit can be read: a number
+        self.assertTrue(check(20, "twenty", "USD").ok)
+
+    def test_every_currency_and_case_checks_with_the_currency_given(self):
+        from spelledout.currency import CURRENCIES
+        cases = [("en", {}), ("en", {"minor": "fraction"})] + [
+            ("ar", {"case": c}) for c in ("nominative", "genitive", "accusative")]
+        failures = []
+        count = 0
+        for code, cur in CURRENCIES.items():
+            subs = {0, 1, 2, 3, 10, 11, cur.ratio // 2, cur.ratio - 1} & set(range(cur.ratio))
+            q = Decimal(1).scaleb(-cur.exponent)
+            for lang, opts in cases:
+                for major in (0, 1, 2, 3, 10, 11, 50, 100, 101, 102, 200, 1000, 2000, 1250):
+                    for sub in sorted(subs) if cur.exponent else [0]:
+                        amount = (Decimal(major) + Decimal(sub) / cur.ratio).quantize(q)
+                        try:
+                            text = money(amount, code, lang, **opts)
+                        except SpelledOutError:
+                            continue        # e.g. a fraction for a currency with no sub-unit
+                        count += 1
+                        result = check(amount, text, code)
+                        if not result.ok:
+                            failures.append((code, lang, opts, str(amount), text, result.reason))
+        self.assertGreater(count, 10000)
+        self.assertEqual(failures[:5], [])
+
+
+class UnicodeForms(unittest.TestCase):
+    """Arabic text in NFD keeps its hamza as a combining mark (ئ is ي + U+0654)."""
+
+    def test_round_trip_in_every_normalization_form(self):
+        import unicodedata
+        self.assertEqual(parse(unicodedata.normalize("NFD", "ألف ومئتان وخمسون"), "ar"), 1250)
+        self.assertEqual(parse(unicodedata.normalize("NFD", "مئة وأحد عشر"), "ar"), 111)
+        failures = []
+        for form in ("NFD", "NFKC", "NFKD"):
+            for opts in ({}, {"gender": "f"}, {"case": "genitive"}):
+                for n in range(2100):
+                    text = unicodedata.normalize(form, words(n, "ar", **opts))
+                    try:
+                        got = parse(text, "ar")
+                    except ParseError as exc:
+                        got = str(exc)
+                    if got != n:
+                        failures.append((form, opts, n, got))
+        self.assertEqual(failures[:5], [])
+
+    def test_money_in_every_normalization_form(self):
+        import unicodedata
+        from spelledout.currency import CURRENCIES
+        failures = []
+        for form in ("NFD", "NFKC"):
+            for code, cur in CURRENCIES.items():
+                q = Decimal(1).scaleb(-cur.exponent)
+                subs = sorted({0, 1, cur.ratio // 2, cur.ratio - 1} & set(range(cur.ratio))) if cur.exponent else [0]
+                amounts = [(Decimal(major) + Decimal(sub) / cur.ratio).quantize(q)
+                           for major in (0, 2, 11, 200, 1002, 1250, 3000) for sub in subs]
+                for amount in amounts:
+                    for case in ("nominative", "genitive"):
+                        text = unicodedata.normalize(form, money(amount, code, "ar", case=case))
+                        result = check(amount, text, code)
+                        if not result.ok:
+                            failures.append((form, code, case, str(amount), result.reason))
+                        try:
+                            read = parse_money(text, "ar", currency=code)
+                            if read.amount != amount:
+                                failures.append((form, code, case, str(amount), read.amount))
+                        except ParseError as exc:
+                            failures.append((form, code, case, str(amount), str(exc)))
+        self.assertEqual(failures[:5], [])
+        text = unicodedata.normalize("NFD", money("1250.5", "KWD", "ar"))
+        self.assertTrue(check("1250.500", text, "KWD").ok)
+
 
 class CommandLine(unittest.TestCase):
     def run_cli(self, *args):
@@ -706,11 +790,11 @@ class CommandLine(unittest.TestCase):
 
 class Documentation(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(spelledout.__version__, "0.2.0")
+        self.assertEqual(spelledout.__version__, "0.2.1")
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
-            self.assertIn('version = "0.2.0"', f.read())
+            self.assertIn('version = "0.2.1"', f.read())
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
-            self.assertIn("## 0.2.0", f.read())
+            self.assertIn("## 0.2.1", f.read())
 
     def test_readme_examples_run(self):
         """Every ``>>>`` example of the "Reading words back" section is executed."""

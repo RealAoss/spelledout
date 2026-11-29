@@ -297,7 +297,9 @@ is rounded.
 
 - With `currency`, the words must be an amount in that currency. Words with
   no unit at all ("one thousand two hundred fifty") are compared as a plain
-  number, and the reason says that no currency was named.
+  number, and the reason says that no currency was named. Words that read
+  both ways are taken as an amount in that currency: خمسين is fifty, but
+  with `"MRU"` it is two khoums (0.40), which is what `money()` writes.
 - Without `currency`, the words may be a plain number or an amount in any
   currency; the check passes when at least one reading of the words equals
   the figure, and `parsed.candidates` lists the currencies of that reading.

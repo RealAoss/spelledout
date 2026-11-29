@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1
+
+- Fixed: Arabic text in Unicode NFD could not be read. In NFD the hamza of
+  ئ أ إ ؤ آ is a separate combining mark, and it was stripped with the
+  vowel marks, so مئتان became ميتان and "ألف ومئتان وخمسون" was refused
+  (600 of the numbers 0-2099, and money amounts in `check`). The words are
+  now composed (NFC) before the marks are removed; NFD, NFKC and NFKD text
+  reads the same as NFC.
+- Fixed: `check` with a currency read words that are both a number and an
+  amount in that currency as the number. `check("0.40", "خمسين", "MRU")`
+  failed with "the words say 50" although خمسين is two khoums, which is what
+  `money("0.40", "MRU", "ar", case="genitive")` writes. With a currency the
+  amount in that currency is now preferred; the plain number is used only
+  when no amount in that currency can be read. Without a currency nothing
+  changes.
+- Benchmark results are unchanged.
+
 ## 0.2.0
 
 The inverse direction: words to a number, and a check that a figure and its

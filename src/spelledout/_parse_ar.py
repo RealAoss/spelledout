@@ -21,6 +21,7 @@ Anything else raises :class:`spelledout.errors.ParseError`.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from ._parse_base import Phrase, Token, fail
 from .errors import ParseError
@@ -35,7 +36,9 @@ _WAHID = "واحد"
 
 
 def normalize(word):
-    word = _MARKS.sub("", word).translate(_LETTERS)
+    # compose first: in NFD ئ is ي + a combining hamza, and stripping the marks
+    # would leave ي (مئتان would become ميتان)
+    word = _MARKS.sub("", unicodedata.normalize("NFC", word)).translate(_LETTERS)
     if word.endswith("ة"):
         word = word[:-1] + "ه"
     return word
@@ -171,8 +174,9 @@ def tokenize(text):
             pos = m.start() + p.start() + (len(piece) - len(piece.lstrip(_EDGE)))
             norm = normalize(raw)
             tanween = FATHATAN in raw
-            # وأحد عشر: with its hamza the word is و + أحد, not واحد
-            hamza = _MARKS.sub("", raw)[:2] in ("وأ", "وإ")
+            # وأحد عشر: with its hamza the word is و + أحد, not واحد (composed
+            # first, so the hamza of NFD text is kept)
+            hamza = _MARKS.sub("", unicodedata.normalize("NFC", raw))[:2] in ("وأ", "وإ")
             if (norm.startswith(WA) and len(norm) > 1 and norm[1:] in _VOCAB
                     and (hamza or norm not in _VOCAB)):
                 toks.append(Token(raw[0], WA, pos, index))          # an attached و

@@ -195,11 +195,19 @@ def _money(readings, currency=None):
     return Money(amount, codes[0] if len(codes) == 1 else None, major, minor, codes)
 
 
-def _read(P, toks):
+def _read(P, toks, code=None):
     """``("number", value)`` or ``("money", readings)`` for a text that may
-    be either."""
+    be either. With ``code`` (a currency the caller expects) an amount in that
+    currency is preferred: خمسين is 50, but also two khoums (0.40 MRU)."""
     if P.has_units(toks):
         return "money", _readings(P, toks)[1]
+    if code is not None:
+        try:
+            readings = _readings(P, toks)[1]
+        except ParseError:
+            readings = {}
+        if code in readings:
+            return "money", readings
     try:
         return "number", _number(P, toks)
     except ParseError as error:
@@ -264,7 +272,8 @@ def check(amount, text, currency=None, lang=None) -> CheckResult:
 
     ``amount`` is a number as for :func:`spelledout.money`. With ``currency``
     the words must be an amount in that currency, or a plain number with no
-    unit words at all. Without it the words may be a plain number or an
+    unit words at all; words that read both ways (خمسين: fifty, or two
+    khoums) are read as the amount in that currency first, and as a plain number when that is the figure. Without it the words may be a plain number or an
     amount in any currency. ``lang=None`` picks the language from the script.
 
     Words that cannot be read give ``ok=False`` with the reason; only a bad
@@ -286,7 +295,7 @@ def check(amount, text, currency=None, lang=None) -> CheckResult:
     P = None
     try:
         P, toks = _tokens(text, lang)
-        kind, read = _read(P, toks)
+        kind, read = _read(P, toks, cur.code if cur is not None else None)
     except AmbiguousAmountError as exc:        # not raised today; kept for safety
         return CheckResult(False, None, expected, str(exc))
     except ParseError as exc:
@@ -329,6 +338,16 @@ def check(amount, text, currency=None, lang=None) -> CheckResult:
         return CheckResult(False, parsed, expected, figure_error)
     if (parsed.major, parsed.minor) == figure:
         return CheckResult(True, parsed, expected, "the words and the figure agree")
+    if not P.has_units(toks):
+        # Words with no unit that also read as a plain number (خمسين: two
+        # khoums, or fifty): accept the plain reading when it is the figure.
+        try:
+            number = _number(P, toks)
+        except ParseError:
+            number = None
+        if number is not None and number == value:
+            return CheckResult(True, number, expected,
+                               "the words and the figure agree (the words name no currency)")
     main, sub = figure
     if parsed.major != main and parsed.minor != sub or cur.sub is None:
         reason = f"the words say {parsed.amount} {cur.code}, the figure says {expected}"
