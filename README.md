@@ -117,7 +117,9 @@ error by default:
 
 ```python
 >>> spelledout.money("1.234", "USD")
-SpelledOutError: USD amounts have at most 2 decimals; got 1.234. Pass rounding='half-even' to round instead
+Traceback (most recent call last):
+  ...
+spelledout.errors.SpelledOutError: USD amounts have at most 2 decimals; got 1.234. Pass rounding='half-even' to round instead
 >>> spelledout.money("1.235", "USD", rounding="half-even")
 'one dollar and twenty-four cents'
 ```
