@@ -53,8 +53,10 @@ silently.
 ## Install
 
 ```bash
-pip install git+https://github.com/RealAoss/spelledout
+pip install spelledout
 ```
+
+The latest development version: `pip install git+https://github.com/RealAoss/spelledout`.
 
 Python 3.10 or later. No dependencies.
 
