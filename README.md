@@ -1,5 +1,7 @@
 # spelledout
 
+[![PyPI](https://img.shields.io/pypi/v/spelledout)](https://pypi.org/project/spelledout/) [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/spelledout/) [![CI](https://github.com/RealAoss/spelledout/actions/workflows/ci.yml/badge.svg)](https://github.com/RealAoss/spelledout/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Try it in your browser](https://img.shields.io/badge/try_it-in_your_browser-0f766e)](https://realaoss.github.io/spelledout/demo/)
+
 **Numbers and money amounts written out in words, with the grammar right.**
 For cheques, invoices, contracts and any document where the amount must also
 appear in words.

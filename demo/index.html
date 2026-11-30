@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>spelledout - amounts in words, Arabic and English</title>
+<meta name="description" content="Write money amounts in words in Arabic and English for 41 currencies, and check that the figure on a cheque matches its words. Runs in your browser.">
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#1d2a2c; --muted:#6a7577; --line:#e3ded3; --accent:#8a4b16;
+          --good:#0f766e; --bad:#b4382c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16130f; --card:#201c17; --ink:#ece8e2; --muted:#a59d92; --line:#352f27; --accent:#e3a35f;
+            --good:#3fc1b4; --bad:#ef7d70; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font: 16px/1.5 system-ui, "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -.01em; }
+  h1 span { color: var(--accent); }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+  .row { display:grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+  label { display:block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea { width:100%; font: inherit; font-size: 18px; padding: 9px 12px; color: var(--ink);
+          background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  textarea { resize: vertical; min-height: 70px; margin-top: 12px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .say { font-size: 21px; line-height: 1.5; padding: 10px 14px; border-radius: 10px; background: var(--bg);
+         border: 1px solid var(--line); margin-top: 12px; word-break: break-word; }
+  .say small { display:block; font-size: 12px; color: var(--muted); }
+  .verdict { font-size: 20px; font-weight: 600; margin-top: 14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin: 12px 0 0; }
+  .chips button { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+                  background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .chips button:hover { border-color: var(--accent); color: var(--accent); }
+  .note { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
+  .muted { color: var(--muted); }
+  footer { margin-top: 8px; color: var(--muted); font-size: 14px; }
+  a { color: var(--accent); }
+  code { font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>spelled</span>out</h1>
+  <p class="sub">Money amounts in words, in Arabic and English. &nbsp;·&nbsp; <span dir="rtl" lang="ar">تفقيط المبالغ بالعربي والإنجليزي</span></p>
+
+  <div class="card">
+    <h2>Amount in words &nbsp;·&nbsp; <span dir="rtl" lang="ar">التفقيط</span></h2>
+    <div class="row">
+      <div><label for="amt">Amount &nbsp;·&nbsp; المبلغ</label><input id="amt" inputmode="decimal" autocomplete="off" value="1250.500"></div>
+      <div><label for="cur">Currency &nbsp;·&nbsp; العملة</label><select id="cur"></select></div>
+    </div>
+    <div id="words"><p class="muted">Loading Python in your browser (first visit takes a few seconds)…</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Check a cheque &nbsp;·&nbsp; <span dir="rtl" lang="ar">هل الرقم يطابق الكتابة؟</span></h2>
+    <div class="row">
+      <div><label for="fig">Figure &nbsp;·&nbsp; الرقم</label><input id="fig" inputmode="decimal" autocomplete="off" value="1250.500"></div>
+      <div><label for="cur2">Currency &nbsp;·&nbsp; العملة</label><select id="cur2"></select></div>
+    </div>
+    <textarea id="txt" dir="auto" autocomplete="off" spellcheck="false">one thousand two hundred fifteen dinars and five hundred fils</textarea>
+    <div class="chips" id="chips"></div>
+    <div id="check"></div>
+  </div>
+
+  <footer>
+    Everything runs locally in this page: the real <a href="https://github.com/RealAoss/spelledout">spelledout</a> Python library, compiled to WebAssembly with Pyodide. Nothing you type leaves your browser.
+    &nbsp;<code>pip install spelledout</code>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script>
+const FILES = ["__init__", "api", "currency", "errors", "numfmt", "parsing", "_parse_ar", "_parse_base", "_parse_en",
+               "lang/__init__", "lang/ar", "lang/base", "lang/en"];
+const EXAMPLES = [
+  ["1250.500", "KWD", "one thousand two hundred fifteen dinars and five hundred fils"],
+  ["1250.500", "KWD", "ألف ومئتان وخمسون ديناراً وخمسمئة فلس"],
+  ["2", "SAR", "ريالان"],
+  ["4999.99", "USD", "four thousand nine hundred ninety-nine dollars and ninety-nine cents"],
+  ["300", "AED", "ثلاثون درهماً"],
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let api = null;
+
+EXAMPLES.forEach(([f, c, t]) => {
+  const b = document.createElement("button");
+  b.textContent = t.length > 34 ? t.slice(0, 32) + "…" : t;
+  b.dir = "auto";
+  b.onclick = () => { $("fig").value = f; $("cur2").value = c; $("txt").value = t; renderCheck(); };
+  $("chips").appendChild(b);
+});
+
+function renderWords() {
+  const r = JSON.parse(api.words($("amt").value, $("cur").value));
+  if (r.error) { $("words").innerHTML = `<p class="note">${esc(r.error)}</p>`; return; }
+  $("words").innerHTML =
+    `<div class="say" dir="rtl" lang="ar"><small>العربية</small>${esc(r.ar)}</div>
+     <div class="say" dir="ltr"><small>English</small>${esc(r.en)}</div>`;
+}
+
+function renderCheck() {
+  const r = JSON.parse(api.check($("fig").value, $("txt").value, $("cur2").value));
+  if (r.error) { $("check").innerHTML = `<p class="note">The words could not be read: ${esc(r.error)}</p>`; return; }
+  const color = r.ok ? "var(--good)" : "var(--bad)";
+  $("check").innerHTML =
+    `<div class="verdict" style="color:${color}">${r.ok ? "✓ They agree · متطابقان" : "✗ They do not agree · غير متطابقين"}</div>
+     <p class="note">${esc(r.reason)}${r.parsed ? ` &nbsp;·&nbsp; the words read as <b>${esc(r.parsed)}</b>` : ""}</p>`;
+}
+
+(async () => {
+  try {
+    const py = await loadPyodide();
+    py.FS.mkdirTree("/lib/spelledout/lang");
+    await Promise.all(FILES.map(async f => {
+      const res = await fetch(`../src/spelledout/${f}.py`);
+      if (!res.ok) throw new Error(`cannot load ${f}.py (${res.status})`);
+      py.FS.writeFile(`/lib/spelledout/${f}.py`, await res.text());
+    }));
+    py.runPython(`
+import sys, json
+sys.path.insert(0, "/lib")
+import spelledout
+def _currencies():
+    return json.dumps([[c.code, c.name] for c in spelledout.currencies().values()])
+def _words(amount, cur):
+    try:
+        return json.dumps({"ar": spelledout.money(amount.strip(), cur, lang="ar"),
+                           "en": spelledout.money(amount.strip(), cur, lang="en")}, ensure_ascii=False)
+    except Exception as e:
+        return json.dumps({"error": str(e) or type(e).__name__}, ensure_ascii=False)
+def _check(figure, text, cur):
+    try:
+        r = spelledout.check(figure.strip(), text, cur)
+        return json.dumps({"ok": r.ok, "reason": r.reason,
+                           "parsed": str(r.parsed.amount) if r.parsed else None}, ensure_ascii=False)
+    except Exception as e:
+        return json.dumps({"error": str(e) or type(e).__name__}, ensure_ascii=False)
+`);
+    api = { words: py.globals.get("_words"), check: py.globals.get("_check") };
+    const curs = JSON.parse(py.globals.get("_currencies")());
+    for (const sel of [$("cur"), $("cur2")]) {
+      sel.innerHTML = curs.map(([c, n]) => `<option value="${c}">${c} · ${esc(n)}</option>`).join("");
+      sel.value = "KWD";
+    }
+    $("amt").oninput = $("cur").onchange = renderWords;
+    $("fig").oninput = $("txt").oninput = $("cur2").onchange = renderCheck;
+    renderWords(); renderCheck();
+  } catch (e) {
+    $("words").innerHTML = `<p class="note">Could not start the demo: ${esc(String(e))}. Serve the repository root over HTTP (e.g. <code>python -m http.server</code>) and open <code>/demo/</code>.</p>`;
+  }
+})();
+</script>
+</body>
+</html>
