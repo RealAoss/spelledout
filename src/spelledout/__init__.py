@@ -19,7 +19,7 @@ from .currency import Currency
 from .errors import AmbiguousAmountError, ParseError, SpelledOutError
 from .parsing import CheckResult, Money, check, parse, parse_money
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
 __all__ = [
     "words", "ordinal", "money", "languages", "currencies",
     "parse", "parse_money", "check", "Money", "CheckResult",

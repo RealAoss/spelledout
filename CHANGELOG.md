@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 - 2026-11-30
+
+No code changes.
+
+- Package metadata lists Python 3.10 to 3.14 and links the changelog and the
+  browser demo; CI tests all five versions.
+
 ## 0.2.2 - 2026-11-30
 
 Published on PyPI: `pip install spelledout`. No code changes; this release adds the

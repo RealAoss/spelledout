@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spelledout"
-version = "0.2.2"
+version = "0.2.3"
 description = "Numbers and money amounts written out in words for cheques, invoices and contracts, with the grammar right (English, Arabic). Zero dependencies."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,14 +20,24 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Natural Language :: Arabic",
   "Natural Language :: English",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Office/Business :: Financial",
   "Topic :: Text Processing :: Linguistic",
 ]
 
 [project.urls]
 Homepage = "https://github.com/RealAoss/spelledout"
+Source = "https://github.com/RealAoss/spelledout"
 Issues = "https://github.com/RealAoss/spelledout/issues"
+Changelog = "https://github.com/RealAoss/spelledout/blob/main/CHANGELOG.md"
+Demo = "https://realaoss.github.io/spelledout/demo/"
 
 [project.scripts]
 spelledout = "spelledout.cli:main"
