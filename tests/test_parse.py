@@ -790,11 +790,11 @@ class CommandLine(unittest.TestCase):
 
 class Documentation(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(spelledout.__version__, "0.2.1")
+        self.assertEqual(spelledout.__version__, "0.2.2")
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
-            self.assertIn('version = "0.2.1"', f.read())
+            self.assertIn('version = "0.2.2"', f.read())
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
-            self.assertIn("## 0.2.1", f.read())
+            self.assertIn("## 0.2.2", f.read())
 
     def test_readme_examples_run(self):
         """Every ``>>>`` example of the "Reading words back" section is executed."""

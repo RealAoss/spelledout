@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 - 2026-11-30
+
+Published on PyPI: `pip install spelledout`. No code changes; this release adds the
+workflow that builds the package and uploads it from GitHub releases.
+
 ## 0.2.1
 
 - Fixed: Arabic text in Unicode NFD could not be read. In NFD the hamza of

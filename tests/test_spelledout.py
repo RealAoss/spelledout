@@ -433,7 +433,7 @@ class Registry(unittest.TestCase):
                     self.assertTrue(money(Fraction(1, cur.ratio), cur.code, code))
 
     def test_version(self):
-        self.assertEqual(spelledout.__version__, "0.2.1")
+        self.assertEqual(spelledout.__version__, "0.2.2")
 
 
 # --------------------------------------------------------------------------
@@ -490,7 +490,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(len(out.splitlines()), len(spelledout.currencies()))
         self.assertIn("KWD  Kuwaiti dinar", out)
         code, out, _ = self.run_cli("--version")
-        self.assertEqual((code, out), (0, "spelledout 0.2.1"))
+        self.assertEqual((code, out), (0, "spelledout 0.2.2"))
 
 
 if __name__ == "__main__":
